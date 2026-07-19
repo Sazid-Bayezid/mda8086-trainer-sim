@@ -1,0 +1,1724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MDA-8086 Trainer Kit Simulator</title>
+<style>
+  :root{
+    --pcb:#0e2f1e; --pcb2:#123c26; --panel:#0b2417; --edge:#1e5c3a;
+    --ink:#cfe8d8; --dim:#7fa98f; --accent:#3ddc84; --warn:#ffb347; --err:#ff6b6b;
+    --silk:#bfe6cf;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--pcb); color:var(--ink);
+    font-family:"Segoe UI",system-ui,sans-serif; font-size:14px;
+    display:flex; flex-direction:column; height:100vh; overflow:hidden;
+  }
+  header{
+    padding:6px 14px; background:var(--panel); border-bottom:2px solid var(--edge);
+    display:flex; align-items:center; gap:14px; flex-wrap:wrap;
+  }
+  header h1{font-size:15px; letter-spacing:1px; color:var(--accent); white-space:nowrap;}
+  header .sub{font-size:11px; color:var(--dim);}
+  #toolbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap;}
+  button,select{
+    background:#17442c; color:var(--ink); border:1px solid var(--edge);
+    border-radius:4px; padding:5px 12px; font-size:13px; cursor:pointer;
+  }
+  button:hover{background:#1d5638;}
+  button:disabled{opacity:.4; cursor:default;}
+  button.primary{background:#1f7a45; border-color:#2fa35d; color:#fff; font-weight:600;}
+  button.primary:hover{background:#249153;}
+  label.tog{display:flex; gap:5px; align-items:center; font-size:12px; color:var(--dim); cursor:pointer; white-space:nowrap;}
+  #speed{width:110px;}
+  main{flex:1; display:flex; min-height:0;}
+  /* ---- editor ---- */
+  #editorPane{
+    width:38%; min-width:330px; display:flex; flex-direction:column;
+    border-right:2px solid var(--edge); background:#08160f;
+  }
+  #editorPane .caption, .boardCaption{
+    font-size:11px; letter-spacing:2px; color:var(--dim); padding:4px 10px;
+    background:var(--panel); border-bottom:1px solid var(--edge); text-transform:uppercase;
+  }
+  #editorWrap{flex:1; display:flex; min-height:0; position:relative;}
+  #gutter{
+    width:44px; background:#0a1d13; color:#48705c; text-align:right;
+    padding:8px 6px 8px 0; font:12px/1.45 Consolas,monospace; overflow:hidden;
+    user-select:none; border-right:1px solid #143424; white-space:pre;
+  }
+  #gutter .cur{color:#fff; background:#1f7a45; display:block; margin-right:-6px; padding-right:6px;}
+  #code{
+    flex:1; background:transparent; color:#d8f3e3; border:none; resize:none; outline:none;
+    font:12px/1.45 Consolas,"Courier New",monospace; padding:8px 10px; white-space:pre;
+    overflow:auto; tab-size:8;
+  }
+  /* ---- board ---- */
+  #boardPane{flex:1; display:flex; flex-direction:column; min-width:0; overflow:auto;
+    background:
+      radial-gradient(circle at 20% 10%, #164a2e 0%, transparent 55%),
+      repeating-linear-gradient(0deg, transparent 0 23px, rgba(0,0,0,.13) 23px 24px),
+      repeating-linear-gradient(90deg, transparent 0 23px, rgba(0,0,0,.13) 23px 24px),
+      var(--pcb2);
+  }
+  #board{
+    flex:1; display:grid; gap:12px; padding:12px;
+    grid-template-columns:minmax(230px,1fr) minmax(260px,1.1fr);
+    grid-template-rows:auto auto; align-content:start;
+  }
+  .module{
+    background:var(--panel); border:1px solid var(--edge); border-radius:8px;
+    padding:8px 10px 12px; box-shadow:0 3px 10px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.03);
+  }
+  .module h2{
+    font-size:10px; letter-spacing:2px; color:var(--silk); text-transform:uppercase;
+    border-bottom:1px dashed #1e5c3a; padding-bottom:4px; margin-bottom:8px;
+    display:flex; justify-content:space-between;
+  }
+  .module h2 .addr{color:var(--dim); letter-spacing:0; font-weight:400;}
+  /* LEDs */
+  #ledRow{display:flex; gap:22px; justify-content:center; padding:6px 0 2px;}
+  .ledBlock{display:flex; flex-direction:column; align-items:center; gap:4px;}
+  .led{
+    width:22px; height:22px; border-radius:50%;
+    border:2px solid #000; background:#1a1a1a;
+    box-shadow:inset 0 2px 4px rgba(0,0,0,.8);
+  }
+  .ledBlock span{font-size:9px; color:var(--dim); letter-spacing:1px;}
+  /* 7-seg */
+  #sevenSegBox{display:flex; justify-content:center; padding:4px 0;}
+  #sevenSeg{background:#160303; border-radius:6px; padding:8px 14px; border:2px solid #000;}
+  /* dot matrix */
+  #dotBox{display:flex; justify-content:center;}
+  #dotCanvas{background:#050505; border:3px solid #000; border-radius:4px;}
+  /* LCD */
+  #lcdBox{display:flex; justify-content:center;}
+  #lcdCanvas{border:4px solid #0c2a14; border-radius:3px; background:#7ab648;}
+  /* inspector */
+  #inspector{font:11px/1.6 Consolas,monospace; color:#bfe6cf;}
+  #inspector table{border-collapse:collapse; width:100%;}
+  #inspector td{padding:1px 6px 1px 0; white-space:nowrap;}
+  #inspector td.v{color:#fff;} #inspector td.bin{color:#6fcf97;}
+  #trace{
+    margin-top:6px; padding:4px 6px; background:#08160f; border:1px solid #143424;
+    border-radius:4px; color:var(--warn); font:11px Consolas,monospace; min-height:20px;
+  }
+  /* console */
+  #consoleBox{
+    height:118px; background:#050d08; border-top:2px solid var(--edge);
+    display:flex; flex-direction:column;
+  }
+  #consoleBox .caption{font-size:10px; letter-spacing:2px; color:var(--dim);
+    padding:3px 10px; background:var(--panel); text-transform:uppercase;}
+  #console{
+    flex:1; overflow-y:auto; font:12px/1.5 Consolas,monospace; padding:4px 10px;
+  }
+  #console .err{color:var(--err);} #console .warn{color:var(--warn);}
+  #console .ok{color:var(--accent);} #console .info{color:var(--dim);}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>MDA-8086 TRAINER</h1><div class="sub">virtual kit &middot; 8086 + 8255 PPI</div></div>
+  <div id="toolbar">
+    <select id="examples"><option value="">— Load example —</option></select>
+    <button id="btnRun" class="primary">Assemble &amp; Run</button>
+    <button id="btnStep">Step</button>
+    <button id="btnStop" disabled>Stop</button>
+    <button id="btnReset">Reset</button>
+    <label class="tog">Speed <input type="range" id="speed" min="1" max="100" value="60"></label>
+    <label class="tog"><input type="checkbox" id="slowmo"> Slow motion (&times;100)</label>
+    <label class="tog"><input type="checkbox" id="persistOff"> Persistence off</label>
+  </div>
+</header>
+<main>
+  <div id="editorPane">
+    <div class="caption">Assembly Source</div>
+    <div id="editorWrap">
+      <div id="gutter">1</div>
+      <textarea id="code" spellcheck="false" wrap="off"></textarea>
+    </div>
+  </div>
+  <div id="boardPane">
+    <div id="board">
+      <div class="module" id="modLedSeg">
+        <h2>LEDs &amp; 7-Segment <span class="addr">PA=19H PB=1BH PC=1DH CR=1FH</span></h2>
+        <div id="ledRow">
+          <div class="ledBlock"><div class="led" id="led0"></div><span>PB0 RED</span></div>
+          <div class="ledBlock"><div class="led" id="led1"></div><span>PB1 GRN</span></div>
+          <div class="ledBlock"><div class="led" id="led2"></div><span>PB2 YEL</span></div>
+          <div class="ledBlock"><div class="led" id="led3"></div><span>PB3 RED</span></div>
+        </div>
+        <div id="sevenSegBox">
+          <div id="sevenSeg">
+            <svg id="segSvg" width="86" height="130" viewBox="0 0 86 130"></svg>
+          </div>
+        </div>
+      </div>
+      <div class="module" id="modDot">
+        <h2>Dot Matrix 8&times;8 <span class="addr">PA=18H PB=1AH PC=1CH CR=1EH</span></h2>
+        <div id="dotBox"><canvas id="dotCanvas" width="248" height="248"></canvas></div>
+      </div>
+      <div class="module" id="modInspect">
+        <h2>Registers &amp; Ports</h2>
+        <div id="inspector"></div>
+        <div id="trace">ready</div>
+      </div>
+      <div class="module" id="modLcd">
+        <h2>LCD 16&times;2 <span class="addr">IR=00H SR=02H DR=04H</span></h2>
+        <div id="lcdBox"><canvas id="lcdCanvas" width="404" height="74"></canvas></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div id="consoleBox">
+  <div class="caption">Console</div>
+  <div id="console"></div>
+</div>
+<script>
+"use strict";
+/* =========================================================================
+   MDA-8086 TRAINER SIMULATOR  —  assembler + 8086 core + 8255 PPI + board
+   ========================================================================= */
+
+/* ---------- DOM ---------- */
+const $ = id => document.getElementById(id);
+const codeEl=$('code'), gutter=$('gutter'), consoleEl=$('console'),
+      inspectorEl=$('inspector'), traceEl=$('trace'),
+      dotCanvas=$('dotCanvas'), lcdCanvas=$('lcdCanvas'), segSvg=$('segSvg');
+
+/* ---------- console ---------- */
+function log(msg,cls){ const d=document.createElement('div'); if(cls)d.className=cls; d.textContent=msg;
+  consoleEl.appendChild(d); consoleEl.scrollTop=consoleEl.scrollHeight; }
+function clearConsole(){ consoleEl.innerHTML=''; }
+const warned=new Set();
+function warnOnce(key,msg){ if(warned.has(key))return; warned.add(key); log('⚠ '+msg,'warn'); }
+
+/* ---------- number / token parsing ---------- */
+function parseNum(tok){
+  tok=tok.trim();
+  if(/^[01]+B$/i.test(tok)) return parseInt(tok.slice(0,-1),2);
+  if(/^[0-9A-F]+H$/i.test(tok)) return parseInt(tok.slice(0,-1),16);
+  if(/^-?\d+$/.test(tok)) return parseInt(tok,10);
+  if(/^'.'$/.test(tok)) return tok.charCodeAt(1);
+  return null;
+}
+function splitDB(s){
+  const out=[]; let i=0;
+  while(i<s.length){
+    while(i<s.length && /[\s,]/.test(s[i])) i++;
+    if(i>=s.length) break;
+    if(s[i]==="'"||s[i]==='"'){ const q=s[i++]; while(i<s.length&&s[i]!==q){out.push(s.charCodeAt(i)&0xFF);i++;} i++; }
+    else { let t=''; while(i<s.length&&s[i]!==','){t+=s[i];i++;} t=t.trim();
+      if(t){ const n=parseNum(t); if(n==null) throw 'invalid DB value "'+t+'"'; out.push(n&0xFF); } }
+  }
+  return out;
+}
+
+/* ---------- register model (8-bit halves alias 16-bit) ---------- */
+const R16=['AX','BX','CX','DX','SI','DI'];
+const HALF={AL:['AX',0],AH:['AX',1],BL:['BX',0],BH:['BX',1],
+            CL:['CX',0],CH:['CX',1],DL:['DX',0],DH:['DX',1]};
+let regs;                         // {AX,BX,CX,DX,SI,DI}
+function isReg(n){ n=n.toUpperCase(); return R16.includes(n)||HALF[n]!==undefined; }
+function regSize(n){ return HALF[n.toUpperCase()]?8:16; }
+function getReg(n){ n=n.toUpperCase();
+  if(R16.includes(n)) return regs[n];
+  const h=HALF[n]; const v=regs[h[0]]; return h[1]? (v>>8)&0xFF : v&0xFF; }
+function setReg(n,val){ n=n.toUpperCase();
+  if(R16.includes(n)){ regs[n]=val&0xFFFF; return; }
+  const h=HALF[n]; const cur=regs[h[0]];
+  regs[h[0]] = h[1] ? (cur&0x00FF)|((val&0xFF)<<8) : (cur&0xFF00)|(val&0xFF); }
+
+/* ---------- flags ---------- */
+let ZF,CF;
+
+/* ---------- memory (holds DB data; SI/DI address into it) ---------- */
+let memory=new Uint8Array(4096), memInit=new Uint8Array(4096);
+
+/* =========================================================================
+   ASSEMBLER
+   ========================================================================= */
+const JUMPS=new Set(['JMP','JZ','JE','JNZ','JNE','JB','JBE','JA','JAE','LOOP','CALL']);
+
+let program=[], codeLabels={}, dataLabels={};
+
+function parseOperand(s, equ){
+  s=s.trim();
+  let m;
+  if(m=/^\[(SI|DI)\]$/i.exec(s)) return {t:'mem',reg:m[1].toUpperCase()};
+  if(isReg(s)) return {t:'reg',name:s.toUpperCase()};
+  const n=parseNum(s); if(n!=null) return {t:'imm',val:n};
+  const up=s.toUpperCase();
+  if(equ[up]!==undefined) return {t:'imm',val:equ[up]};
+  if(/^[A-Za-z_]\w*$/.test(s)) return {t:'label',name:up};
+  return {t:'bad',raw:s};
+}
+
+function assemble(src){
+  const errors=[];
+  program=[]; codeLabels={}; dataLabels={};
+  const equ={};
+  memory=new Uint8Array(4096); memInit=new Uint8Array(4096);
+  let dataPtr=0;
+  const pending=[];               // labels awaiting the next emitted item
+  const lines=src.split(/\r?\n/);
+
+  // pass 1: collect EQU constants (order-independent)
+  lines.forEach((raw,i)=>{
+    const line=raw.replace(/;.*/,'').trim();
+    const m=/^([A-Za-z_]\w*)\s+EQU\s+(.+)$/i.exec(line);
+    if(m){ const v=parseNum(m[2].trim());
+      if(v==null) errors.push(`Line ${i+1}: EQU "${m[1]}" has invalid value "${m[2].trim()}"`);
+      else equ[m[1].toUpperCase()]=v; }
+  });
+
+  const assignPending=(target,val)=>{ pending.forEach(l=>target[l]=val); pending.length=0; };
+
+  for(let i=0;i<lines.length;i++){
+    const lineNo=i+1;
+    let line=lines[i].replace(/;.*/,'').trim();
+    if(!line) continue;
+
+    // colon label (maybe with more on same line)
+    let m=/^([A-Za-z_]\w*):\s*(.*)$/.exec(line);
+    if(m){ pending.push(m[1].toUpperCase()); line=m[2].trim(); if(!line) continue; }
+
+    if(/^END\b/i.test(line)) break;
+    if(/^ASSUME\b/i.test(line)) continue;
+    if(/^ORG\b/i.test(line)) continue;
+    if(/^EQU\b/i.test(line) || /\bEQU\b/i.test(line) && /^[A-Za-z_]\w*\s+EQU\b/i.test(line)) continue;
+    if(/^\w+\s+SEGMENT\b/i.test(line) || /^\w+\s+ENDS\b/i.test(line) ||
+       /^SEGMENT\b/i.test(line) || /^ENDS\b/i.test(line)) continue;
+    if(/^\w+\s+ENDP\b/i.test(line) || /^ENDP\b/i.test(line)) continue;
+    // procedure entry: "NAME PROC" -> label pointing at the next instruction
+    m=/^([A-Za-z_]\w*)\s+PROC\b/i.exec(line);
+    if(m){ pending.push(m[1].toUpperCase()); continue; }
+
+    // DB   (optional leading label without colon)
+    m=/^(?:([A-Za-z_]\w*)\s+)?DB\s+(.+)$/i.exec(line);
+    if(m){
+      if(m[1]) pending.push(m[1].toUpperCase());
+      assignPending(dataLabels,dataPtr);
+      try{ const bytes=splitDB(m[2]);
+        for(const b of bytes){ if(dataPtr<memory.length){memory[dataPtr]=b; memInit[dataPtr]=b;} dataPtr++; }
+      }catch(e){ errors.push(`Line ${lineNo}: ${e}`); }
+      continue;
+    }
+
+    // instruction
+    const sp=line.indexOf(' ');
+    const mnem=(sp<0?line:line.slice(0,sp)).toUpperCase();
+    const rest=sp<0?'':line.slice(sp+1).trim();
+    const ops = rest ? rest.split(',').map(o=>parseOperand(o,equ)) : [];
+    assignPending(codeLabels, program.length);
+    program.push({line:lineNo, mnem, ops, src:lines[i].trim()});
+  }
+  // any label left dangling -> points just past the end
+  assignPending(codeLabels, program.length);
+  program.push({line:lines.length, mnem:'HLT', ops:[], src:'(end)', synthetic:true});
+
+  // validate operands / labels
+  const known=new Set(['MOV','LEA','OUT','IN','INC','DEC','ADD','SUB','CMP','AND','OR','XOR','NOT',
+    'SHL','SHR','ROL','ROR','JMP','LOOP','JZ','JE','JNZ','JNE','JB','JBE','JA','JAE','NOP','HLT',
+    'CALL','RET']);
+  for(const ins of program){
+    if(ins.synthetic) continue;
+    if(!known.has(ins.mnem)){ errors.push(`Line ${ins.line}: unknown instruction "${ins.mnem}"`); continue; }
+    for(const op of ins.ops){
+      if(op.t==='bad') errors.push(`Line ${ins.line}: malformed operand "${op.raw}"`);
+      if(op.t==='label'){
+        if(JUMPS.has(ins.mnem)){ if(codeLabels[op.name]===undefined) errors.push(`Line ${ins.line}: undefined label "${op.name}"`); }
+        else if(ins.mnem==='LEA'){ if(dataLabels[op.name]===undefined) errors.push(`Line ${ins.line}: undefined data label "${op.name}"`); }
+        else errors.push(`Line ${ins.line}: unexpected label "${op.name}"`);
+      }
+    }
+  }
+  return errors;
+}
+
+/* =========================================================================
+   8255 PPI  +  peripheral state
+   ========================================================================= */
+let ledChip, dotChip, lcd, simClock;
+const TAU=900, GAIN=3, IDLE_FLOOR=200;
+
+// brightness buffers
+let ledB, segB, dotG, dotR, lastIntegrate;
+
+function newChip(){ return {cr:0,A:0,B:0,C:0,cfg:false}; }
+
+function resetBoard(){
+  ledChip=newChip(); dotChip=newChip();
+  lcd={ram:[new Array(40).fill(32),new Array(40).fill(32)], line:0, col:0, shift:0, on:true};
+  simClock=0; lastIntegrate=0;
+  ledB=new Float32Array(4); segB=new Float32Array(8);
+  dotG=new Float32Array(64); dotR=new Float32Array(64);
+}
+
+/* decode a control word: which ports are configured as INPUT (1=input) */
+function chipInputMask(cr){
+  return { A:(cr>>4)&1, B:(cr>>1)&1, Cu:(cr>>3)&1, Cl:cr&1 };
+}
+
+/* ---- persistence-of-vision integrator (exact exponential solution) ---- */
+function ledOn(i){ return (ledChip.B>>i)&1 ? 1:0; }                 // common cathode, 1 = lit
+function segOn(i){ return ((ledChip.A>>i)&1)===0 ? 1:0; }           // common anode, 0 = lit
+function rowGreenEn(r){ return ((dotChip.A>>(7-r))&1)===0; }        // active low, bit7 = top
+function rowRedEn(r){   return ((dotChip.B>>(7-r))&1)===0; }
+function colEn(c){      return ((dotChip.C>>(7-c))&1)===1; }        // active high, bit7 = left
+
+function integrate(now){
+  const dt=now-lastIntegrate; lastIntegrate=now;
+  if(dt<=0) return;
+  const decay=Math.exp(-dt/TAU);
+  for(let i=0;i<4;i++){ const on=ledOn(i); ledB[i]=on+(ledB[i]-on)*decay; }
+  for(let i=0;i<8;i++){ const on=segOn(i); segB[i]=on+(segB[i]-on)*decay; }
+  for(let r=0;r<8;r++){ const g=rowGreenEn(r), rd=rowRedEn(r);
+    for(let c=0;c<8;c++){ const k=r*8+c; const ce=colEn(c);
+      const og=(g&&ce)?1:0, orr=(rd&&ce)?1:0;
+      dotG[k]=og+(dotG[k]-og)*decay; dotR[k]=orr+(dotR[k]-orr)*decay; } }
+}
+
+/* =========================================================================
+   PORT I/O ROUTING
+   ========================================================================= */
+function portWriteChip(chip,addr,base,val,line){
+  // base: {A,B,C,CR}
+  if(addr===base.CR){ chip.cr=val; chip.cfg=(val&0x80)!==0;
+    if(!(val&0x80)) warnOnce('bsr'+addr,`Line ${line}: BSR mode (bit7=0) on control reg ${hex(addr)} not modelled`);
+    return; }
+  const im=chipInputMask(chip.cr);
+  let portName = addr===base.A?'A':addr===base.B?'B':'C';
+  if(!chip.cfg) warnOnce('cfg'+addr,`Line ${line}: 8255 port ${hex(addr)} written before control word — configure the 8255 first`);
+  if(portName==='A'&&im.A) warnOnce('inA'+addr,`Line ${line}: writing to Port A (${hex(addr)}) but it is configured as INPUT`);
+  if(portName==='B'&&im.B) warnOnce('inB'+addr,`Line ${line}: writing to Port B (${hex(addr)}) but it is configured as INPUT`);
+  chip[portName]=val&0xFF;
+}
+
+function writePort(addr,val,line){
+  integrate(simClock);            // account for exposure under the *previous* latched state
+  val&=0xFF;
+  // LED / 7-seg chip
+  if(addr===0x19||addr===0x1B||addr===0x1D||addr===0x1F){
+    portWriteChip(ledChip,addr,{A:0x19,B:0x1B,C:0x1D,CR:0x1F},val,line); return; }
+  // dot-matrix chip
+  if(addr===0x18||addr===0x1A||addr===0x1C||addr===0x1E){
+    portWriteChip(dotChip,addr,{A:0x18,B:0x1A,C:0x1C,CR:0x1E},val,line); return; }
+  // LCD
+  if(addr===0x00){ lcdInstr(val); return; }
+  if(addr===0x04){ lcdData(val); return; }
+  if(addr===0x02){ return; }       // status write ignored
+  warnOnce('addr'+addr,`Line ${line}: OUT to unmapped port ${hex(addr)}`);
+}
+function readPort(addr){
+  if(addr===0x02) return 0;                    // LCD busy flag always clear
+  if(addr===0x19||addr===0x1B||addr===0x1D) return [ledChip.A,ledChip.B,ledChip.C][{0x19:0,0x1B:1,0x1D:2}[addr]];
+  if(addr===0x18||addr===0x1A||addr===0x1C) return [dotChip.A,dotChip.B,dotChip.C][{0x18:0,0x1A:1,0x1C:2}[addr]];
+  return 0;
+}
+
+/* ---- LCD command handling ---- */
+function lcdInstr(v){
+  if(v===0x01){ lcd.ram[0].fill(32); lcd.ram[1].fill(32); lcd.line=0; lcd.col=0; lcd.shift=0; }
+  else if(v===0x02){ lcd.line=0; lcd.col=0; lcd.shift=0; }
+  else if(v===0x06){ /* entry mode */ }
+  else if(v===0x0E||v===0x0C||v===0x0F){ lcd.on=true; }
+  else if(v===0x08){ lcd.on=false; }
+  else if(v===0x18){ lcd.shift=(lcd.shift+1)%40; }
+  else if(v===0x1C){ lcd.shift=(lcd.shift+39)%40; }
+  else if(v>=0xC0){ lcd.line=1; lcd.col=Math.min(39,v-0xC0); }
+  else if(v>=0x80){ lcd.line=0; lcd.col=Math.min(39,v-0x80); }
+  // other init commands (e.g. 0x38 function set) accepted & ignored
+}
+function lcdData(v){ lcd.ram[lcd.line][lcd.col]=v; if(lcd.col<39) lcd.col++; }
+
+/* =========================================================================
+   EXECUTION CORE
+   ========================================================================= */
+let ip, halted, running, instrSinceIO, ioWarned, callStack;
+
+function resetCPU(){
+  regs={AX:0,BX:0,CX:0,DX:0,SI:0,DI:0}; ZF=0; CF=0;
+  ip=0; halted=false; instrSinceIO=0; ioWarned=false; callStack=[];
+  memory=memInit.slice();
+}
+
+function mask(sz){ return sz===8?0xFF:0xFFFF; }
+function readOp(op){
+  switch(op.t){
+    case 'reg': return getReg(op.name);
+    case 'imm': return op.val;
+    case 'mem': return memory[getReg(op.reg)&0xFFF]||0;
+    case 'label': return dataLabels[op.name]||0;
+  }
+  return 0;
+}
+function opSize(a,b){ if(a&&a.t==='reg')return regSize(a.name); if(b&&b.t==='reg')return regSize(b.name); return 8; }
+
+function setLogic(res,sz){ ZF=(res&mask(sz))===0?1:0; CF=0; }
+
+/* returns false when execution should stop */
+function execOne(){
+  if(halted||ip<0||ip>=program.length) return false;
+  const ins=program[ip];
+  let next=ip+1;
+  const a=ins.ops[0], b=ins.ops[1];
+  const M=ins.mnem;
+
+  const jumpTo=name=>{ next=codeLabels[name]; };
+  const isIO = (M==='OUT'||M==='IN');
+  if(isIO) { instrSinceIO=0; } else { instrSinceIO++; }
+
+  switch(M){
+    case 'MOV':{
+      if(a.t==='reg') setReg(a.name, readOp(b) & mask(regSize(a.name)));
+      else if(a.t==='mem'){ memory[getReg(a.reg)&0xFFF]=readOp(b)&0xFF; }
+      break; }
+    case 'LEA': setReg(a.name, dataLabels[b.name]||0); break;
+    case 'OUT': writePort(readOp(a)&0xFF, getReg('AL'), ins.line); break;
+    case 'IN':  setReg('AL', readPort(readOp(b)&0xFF)); break;
+
+    case 'INC':{ const sz=regSize(a.name); const r=(getReg(a.name)+1)&mask(sz); setReg(a.name,r); ZF=r===0?1:0; break; }
+    case 'DEC':{ const sz=regSize(a.name); const r=(getReg(a.name)-1)&mask(sz); setReg(a.name,r); ZF=r===0?1:0; break; }
+
+    case 'ADD':{ const sz=opSize(a,b); const x=getReg(a.name),y=readOp(b); const full=x+y;
+      const r=full&mask(sz); setReg(a.name,r); CF=full>mask(sz)?1:0; ZF=r===0?1:0; break; }
+    case 'SUB':{ const sz=opSize(a,b); const x=getReg(a.name),y=readOp(b)&mask(sz);
+      const r=(x-y)&mask(sz); setReg(a.name,r); CF=x<y?1:0; ZF=r===0?1:0; break; }
+    case 'CMP':{ const sz=opSize(a,b); const x=readOp(a),y=readOp(b)&mask(sz);
+      const r=(x-y)&mask(sz); CF=(x&mask(sz))<y?1:0; ZF=r===0?1:0; break; }
+    case 'AND':{ const sz=opSize(a,b); const r=(getReg(a.name)&readOp(b))&mask(sz); setReg(a.name,r); setLogic(r,sz); break; }
+    case 'OR' :{ const sz=opSize(a,b); const r=(getReg(a.name)|readOp(b))&mask(sz); setReg(a.name,r); setLogic(r,sz); break; }
+    case 'XOR':{ const sz=opSize(a,b); const r=(getReg(a.name)^readOp(b))&mask(sz); setReg(a.name,r); setLogic(r,sz); break; }
+    case 'NOT':{ const sz=regSize(a.name); setReg(a.name, (~getReg(a.name))&mask(sz)); break; }
+
+    case 'SHL': case 'SHR': case 'ROL': case 'ROR':{
+      const sz=regSize(a.name); const m=mask(sz);
+      const n = (b.t==='reg' ? getReg(b.name) : b.val) & 0xFF;   // count: reg,1 or reg,CL
+      let v=getReg(a.name)&m;
+      if(M==='SHL'){ for(let i=0;i<n;i++){ CF=(v>>(sz-1))&1; v=(v<<1)&m; } }
+      else if(M==='SHR'){ for(let i=0;i<n;i++){ CF=v&1; v=v>>>1; } }
+      else if(M==='ROL'){ const s=n%sz; v=((v<<s)|(v>>(sz-s)))&m; if(n) CF=v&1; }
+      else { const s=n%sz; v=((v>>>s)|(v<<(sz-s)))&m; if(n) CF=(v>>(sz-1))&1; }
+      setReg(a.name,v); break; }
+
+    case 'JMP':
+      if(codeLabels[a.name]===ip){   // JMP to itself = the "stop here forever" idiom
+        log('Program reached its idle loop (JMP to itself). The display is held — this is the normal way an MDA-8086 program ends.','ok');
+        halted=true; return false; }
+      jumpTo(a.name); break;
+    case 'JZ': case 'JE':   if(ZF) jumpTo(a.name); break;
+    case 'JNZ': case 'JNE': if(!ZF) jumpTo(a.name); break;
+    case 'JB':  if(CF) jumpTo(a.name); break;
+    case 'JAE': if(!CF) jumpTo(a.name); break;
+    case 'JBE': if(CF||ZF) jumpTo(a.name); break;
+    case 'JA':  if(!CF&&!ZF) jumpTo(a.name); break;
+    case 'LOOP':{ const c=(getReg('CX')-1)&0xFFFF; setReg('CX',c); if(c!==0) jumpTo(a.name); break; }
+
+    case 'CALL': callStack.push(ip+1); jumpTo(a.name); break;
+    case 'RET':
+      if(callStack.length) next=callStack.pop();
+      else { log(`Line ${ins.line}: RET with empty call stack — halting.`,'warn'); halted=true; return false; }
+      break;
+
+    case 'NOP': break;
+    case 'HLT': halted=true; return false;
+  }
+  ip=next;
+  simClock++;                              // virtual time advances one tick per instruction
+
+  if(instrSinceIO>600000 && !ioWarned){
+    ioWarned=true;
+    log(`Line ${program[ip]?program[ip].line:'?'}: possible stuck loop — >600k instructions with no I/O. Stopping.`,'warn');
+    halted=true; return false;
+  }
+  return true;
+}
+
+/* =========================================================================
+   RENDERING
+   ========================================================================= */
+function hex(v){ return '0x'+v.toString(16).toUpperCase().padStart(2,'0'); }
+function bin8(v){ return v.toString(2).padStart(8,'0'); }
+function lerp(a,b,t){ return [a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t]; }
+function rgb(c){ return `rgb(${c[0]|0},${c[1]|0},${c[2]|0})`; }
+
+const SEG_DARK=[26,4,4], SEG_LIT=[255,55,38];
+
+/* build seven-segment polygons once */
+const segEls=[];
+(function buildSeg(){
+  const hSeg=(x1,x2,y)=>`${x1+6},${y} ${x1},${y-6} ${x1+6},${y-12} ${x2-6},${y-12} ${x2},${y-6} ${x2-6},${y}`;
+  const vSeg=(x,y1,y2)=>`${x},${y1+6} ${x-6},${y1} ${x-12},${y1+6} ${x-12},${y2-6} ${x-6},${y2} ${x},${y2-6}`;
+  const g=document.createElementNS('http://www.w3.org/2000/svg','g');
+  g.setAttribute('transform','skewX(-7)');
+  const shapes=[
+    hSeg(20,66,20),      // a top
+    vSeg(74,22,64),      // b upper-right
+    vSeg(74,70,112),     // c lower-right
+    hSeg(20,66,118),     // d bottom
+    vSeg(24,70,112),     // e lower-left
+    vSeg(24,22,64),      // f upper-left
+    hSeg(20,66,69)       // g middle
+  ];
+  shapes.forEach(pts=>{ const p=document.createElementNS('http://www.w3.org/2000/svg','polygon');
+    p.setAttribute('points',pts); g.appendChild(p); segEls.push(p); });
+  const dp=document.createElementNS('http://www.w3.org/2000/svg','circle');
+  dp.setAttribute('cx','80'); dp.setAttribute('cy','116'); dp.setAttribute('r','5'); g.appendChild(dp); segEls.push(dp);
+  segSvg.appendChild(g);
+})();
+
+const LED_COLORS=[[255,60,50],[60,255,110],[255,215,50],[255,60,50]];
+const dctx=dotCanvas.getContext('2d');
+const lctx=lcdCanvas.getContext('2d');
+
+// 5x7 dot font (column-encoded, bit0 = top row)
+const FONT={
+ ' ':[0,0,0,0,0],'!':[0,0,0x5F,0,0],'-':[8,8,8,8,8],'.':[0,0x60,0x60,0,0],
+ ':':[0,0x36,0x36,0,0],',':[0,0x50,0x30,0,0],'?':[2,1,0x51,9,6],'/':[0x20,0x10,8,4,2],
+ "'":[0,7,0,0,0],'(':[0,0x1C,0x22,0x41,0],')':[0,0x41,0x22,0x1C,0],'*':[0x14,8,0x3E,8,0x14],
+ '0':[0x3E,0x51,0x49,0x45,0x3E],'1':[0,0x42,0x7F,0x40,0],'2':[0x42,0x61,0x51,0x49,0x46],
+ '3':[0x21,0x41,0x45,0x4B,0x31],'4':[0x18,0x14,0x12,0x7F,0x10],'5':[0x27,0x45,0x45,0x45,0x39],
+ '6':[0x3C,0x4A,0x49,0x49,0x30],'7':[0x01,0x71,0x09,0x05,0x03],'8':[0x36,0x49,0x49,0x49,0x36],
+ '9':[0x06,0x49,0x49,0x29,0x1E],
+ 'A':[0x7E,0x11,0x11,0x11,0x7E],'B':[0x7F,0x49,0x49,0x49,0x36],'C':[0x3E,0x41,0x41,0x41,0x22],
+ 'D':[0x7F,0x41,0x41,0x22,0x1C],'E':[0x7F,0x49,0x49,0x49,0x41],'F':[0x7F,0x09,0x09,0x09,0x01],
+ 'G':[0x3E,0x41,0x49,0x49,0x7A],'H':[0x7F,0x08,0x08,0x08,0x7F],'I':[0,0x41,0x7F,0x41,0],
+ 'J':[0x20,0x40,0x41,0x3F,0x01],'K':[0x7F,0x08,0x14,0x22,0x41],'L':[0x7F,0x40,0x40,0x40,0x40],
+ 'M':[0x7F,0x02,0x0C,0x02,0x7F],'N':[0x7F,0x04,0x08,0x10,0x7F],'O':[0x3E,0x41,0x41,0x41,0x3E],
+ 'P':[0x7F,0x09,0x09,0x09,0x06],'Q':[0x3E,0x41,0x51,0x21,0x5E],'R':[0x7F,0x09,0x19,0x29,0x46],
+ 'S':[0x46,0x49,0x49,0x49,0x31],'T':[0x01,0x01,0x7F,0x01,0x01],'U':[0x3F,0x40,0x40,0x40,0x3F],
+ 'V':[0x1F,0x20,0x40,0x20,0x1F],'W':[0x7F,0x20,0x18,0x20,0x7F],'X':[0x63,0x14,0x08,0x14,0x63],
+ 'Y':[0x07,0x08,0x70,0x08,0x07],'Z':[0x61,0x51,0x49,0x45,0x43]
+};
+
+function render(){
+  const persistOff=$('persistOff').checked;
+  const B = v => persistOff ? 0 : v;               // brightness helper
+  const raw = (onFn,i)=> persistOff ? onFn(i) : null;
+
+  // ---- LEDs ----
+  for(let i=0;i<4;i++){
+    const op = persistOff ? (ledOn(i)?1:0) : Math.min(1,ledB[i]*GAIN);
+    const c=LED_COLORS[i]; const el=$('led'+i);
+    el.style.background = op<0.02 ? '#141414' : rgb(lerp([20,20,20],c,op));
+    el.style.boxShadow = op>0.15 ? `0 0 ${4+op*14}px ${rgb(c)}, inset 0 2px 4px rgba(0,0,0,.6)`
+                                 : 'inset 0 2px 4px rgba(0,0,0,.8)';
+  }
+  // ---- seven segment ----
+  for(let i=0;i<8;i++){
+    const op = persistOff ? (segOn(i)?1:0) : Math.min(1,segB[i]*GAIN);
+    segEls[i].setAttribute('fill', rgb(lerp(SEG_DARK,SEG_LIT,op)));
+    segEls[i].style.filter = op>0.3?`drop-shadow(0 0 3px rgba(255,50,35,${op}))`:'none';
+  }
+  // ---- dot matrix ----
+  dctx.fillStyle='#050505'; dctx.fillRect(0,0,248,248);
+  const cs=31, r=12;
+  for(let row=0;row<8;row++) for(let col=0;col<8;col++){
+    const k=row*8+col;
+    let gg,rr;
+    if(persistOff){ gg=(rowGreenEn(row)&&colEn(col))?1:0; rr=(rowRedEn(row)&&colEn(col))?1:0; }
+    else { gg=Math.min(1,dotG[k]*GAIN); rr=Math.min(1,dotR[k]*GAIN); }
+    let col3;
+    if(gg>0.12 && rr>0.12){ const t=Math.max(gg,rr); col3=lerp([8,8,8],[255,150,25],t); }
+    else if(gg>=rr){ col3=lerp([8,10,8],[40,255,80],gg); }
+    else { col3=lerp([10,8,8],[255,60,45],rr); }
+    dctx.beginPath();
+    dctx.arc(col*cs+cs/2, row*cs+cs/2, r/2+ (Math.max(gg,rr))*(r/2), 0, 7);
+    dctx.fillStyle=rgb(col3); dctx.fill();
+  }
+  // ---- LCD ----
+  renderLCD();
+  // ---- inspector ----
+  renderInspector();
+  // ---- trace ----
+  if(program.length){ const ln=(ip>=0&&ip<program.length)?program[ip]:null;
+    traceEl.textContent = halted ? '■ halted' : (ln?`▶ line ${ln.line}:  ${ln.src}`:'ready');
+    highlightGutter(ln?ln.line:-1);
+  }
+}
+
+function renderLCD(){
+  lctx.fillStyle='#8ec84f'; lctx.fillRect(0,0,404,74);
+  const cellW=24, cellH=32, dotW=cellW/6, dotH=cellH/9, ox=6, oy=5;
+  for(let line=0;line<2;line++) for(let cpos=0;cpos<16;cpos++){
+    const ch=String.fromCharCode(lcd.ram[line][(lcd.shift+cpos)%40]);
+    const glyph = lcd.on ? (FONT[ch]||FONT[ch.toUpperCase()]||null) : null;
+    const cx=ox+cpos*(cellW+0.4), cy=oy+line*(cellH+3);
+    for(let gx=0;gx<5;gx++) for(let gy=0;gy<7;gy++){
+      const lit = glyph && ((glyph[gx]>>gy)&1);
+      lctx.fillStyle = lit ? '#0d2b0d' : 'rgba(20,60,20,0.12)';
+      lctx.fillRect(cx+gx*dotW, cy+gy*dotH, dotW-0.8, dotH-0.8);
+    }
+  }
+}
+
+function renderInspector(){
+  const rows=[
+    ['AL',getReg('AL'),8],['BX',getReg('BX'),16],['CX',getReg('CX'),16],
+    ['DL',getReg('DL'),8],['DH',getReg('DH'),8],['SI',getReg('SI'),16],['DI',getReg('DI'),16]
+  ];
+  let h='<table>';
+  h+=`<tr><td colspan="3" style="color:#7fa98f">FLAGS&nbsp; ZF=${ZF} CF=${CF}</td></tr>`;
+  for(const [n,v,sz] of rows){
+    const hx='0x'+v.toString(16).toUpperCase().padStart(sz/4,'0');
+    const bn = sz===8?bin8(v):v.toString(2).padStart(16,'0');
+    h+=`<tr><td>${n}</td><td class="v">${hx}</td><td class="bin">${bn}</td></tr>`;
+  }
+  const P=(label,val)=>`<tr><td>${label}</td><td class="v">${hex(val)}</td><td class="bin">${bin8(val)}</td></tr>`;
+  h+='<tr><td colspan="3" style="color:#7fa98f;padding-top:4px">LED/SEG 8255 (CR '+(ledChip.cfg?'set':'—')+')</td></tr>';
+  h+=P('PA',ledChip.A)+P('PB',ledChip.B)+P('PC',ledChip.C)+P('CR',ledChip.cr);
+  h+='<tr><td colspan="3" style="color:#7fa98f;padding-top:4px">DOT 8255 (CR '+(dotChip.cfg?'set':'—')+')</td></tr>';
+  h+=P('PA',dotChip.A)+P('PB',dotChip.B)+P('PC',dotChip.C)+P('CR',dotChip.cr);
+  h+='</table>';
+  inspectorEl.innerHTML=h;
+}
+
+/* =========================================================================
+   GUTTER / EDITOR
+   ========================================================================= */
+function updateGutter(){
+  const n=codeEl.value.split('\n').length;
+  let s=''; for(let i=1;i<=n;i++) s+=i+'\n';
+  gutter.dataset.count=n; gutter.textContent=s.trimEnd(); highlightGutter(-1);
+}
+function highlightGutter(line){
+  const n=parseInt(gutter.dataset.count||'1');
+  let html='';
+  for(let i=1;i<=n;i++) html += (i===line?`<span class="cur">${i}</span>`:i)+'\n';
+  gutter.innerHTML=html;
+}
+codeEl.addEventListener('input',updateGutter);
+codeEl.addEventListener('scroll',()=>{ gutter.scrollTop=codeEl.scrollTop; });
+
+/* =========================================================================
+   MAIN LOOP / CONTROLS
+   ========================================================================= */
+let assembled=false;
+
+function doAssemble(){
+  clearConsole(); warned.clear();
+  const errs=assemble(codeEl.value);
+  if(errs.length){ errs.forEach(e=>log(e,'err')); log(`Assembly failed: ${errs.length} error(s).`,'err'); assembled=false; return false; }
+  resetCPU(); resetBoard();
+  log(`Assembled OK — ${program.length-1} instruction(s).`,'ok');
+  assembled=true; return true;
+}
+
+function frameStep(){
+  if(running && !halted){
+    let batch=Math.round($('speed').value*40);
+    if($('slowmo').checked) batch=Math.max(1,Math.round(batch/100));
+    for(let i=0;i<batch;i++){ if(!execOne()){ if(halted){ stop(); } break; } }
+  }
+  simClock+=IDLE_FLOOR;            // ambient time so static images charge to full & stay lit
+  integrate(simClock);
+  render();
+  requestAnimationFrame(frameStep);
+}
+
+function run(){
+  if(!doAssemble()) return;
+  running=true; halted=false;
+  $('btnStop').disabled=false; $('btnRun').disabled=false;
+  log('Running…','info');
+}
+function stop(){
+  running=false; $('btnStop').disabled=true;
+  if(halted) log('Program halted.','info'); else log('Stopped.','info');
+}
+function reset(){
+  running=false; halted=false; $('btnStop').disabled=true;
+  if(assembled){ resetCPU(); } else { resetCPU(); }
+  resetBoard(); warned.clear(); clearConsole();
+  log('Reset.','info'); render();
+}
+function step(){
+  if(!assembled || program.length===0){ if(!doAssemble())return; running=false; }
+  running=false; $('btnStop').disabled=true;
+  if(halted){ log('Already halted — reset to run again.','info'); return; }
+  execOne();
+  simClock+=IDLE_FLOOR; integrate(simClock); render();
+}
+
+$('btnRun').onclick=run;
+$('btnStop').onclick=stop;
+$('btnReset').onclick=reset;
+$('btnStep').onclick=step;
+
+/* =========================================================================
+   EXAMPLES
+   ========================================================================= */
+const EXAMPLES=[
+["1. One LED on (green)",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B   ; all ports output
+    OUT CR, AL
+
+    MOV AL, 00000010B   ; PB1 = green
+    OUT PB, AL
+
+Code Ends
+End`],
+
+["2. Blink one LED",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+START:
+    MOV AL, 00000010B   ; green on
+    OUT PB, AL
+    MOV CX, 5000H
+    D1: LOOP D1
+
+    MOV AL, 00000000B   ; all off
+    OUT PB, AL
+    MOV CX, 5000H
+    D2: LOOP D2
+
+    JMP START
+
+Code Ends
+End`],
+
+["3. Four LEDs in order (chase)",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+START:
+    MOV AL, 00000001B   ; left upper red
+    OUT PB, AL
+    MOV CX, 5000H
+    D1: LOOP D1
+
+    MOV AL, 00000010B   ; green
+    OUT PB, AL
+    MOV CX, 5000H
+    D2: LOOP D2
+
+    MOV AL, 00000100B   ; yellow
+    OUT PB, AL
+    MOV CX, 5000H
+    D3: LOOP D3
+
+    MOV AL, 00001000B   ; bottom lower red
+    OUT PB, AL
+    MOV CX, 5000H
+    D4: LOOP D4
+
+    JMP START
+
+Code Ends
+End`],
+
+["4. Upper two, then lower two",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+START:
+    MOV AL, 00000011B   ; PB0 + PB1
+    OUT PB, AL
+    MOV CX, 5000H
+    D1: LOOP D1
+
+    MOV AL, 00001100B   ; PB2 + PB3
+    OUT PB, AL
+    MOV CX, 5000H
+    D2: LOOP D2
+
+    JMP START
+
+Code Ends
+End`],
+
+["5. Seven-segment: digit 7",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 11111000B   ; segments a, b, c on (0 = lit)
+    OUT PA, AL
+
+Code Ends
+End`],
+
+["6. Seven-segment: count 0-9",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+START:
+    MOV AL, 11000000B   ; 0
+    OUT PA, AL
+    MOV CX, 5000H
+    D0: LOOP D0
+
+    MOV AL, 11111001B   ; 1
+    OUT PA, AL
+    MOV CX, 5000H
+    D1: LOOP D1
+
+    MOV AL, 10100100B   ; 2
+    OUT PA, AL
+    MOV CX, 5000H
+    D2: LOOP D2
+
+    MOV AL, 10110000B   ; 3
+    OUT PA, AL
+    MOV CX, 5000H
+    D3: LOOP D3
+
+    MOV AL, 10011001B   ; 4
+    OUT PA, AL
+    MOV CX, 5000H
+    D4: LOOP D4
+
+    MOV AL, 10010010B   ; 5
+    OUT PA, AL
+    MOV CX, 5000H
+    D5: LOOP D5
+
+    MOV AL, 10000010B   ; 6
+    OUT PA, AL
+    MOV CX, 5000H
+    D6: LOOP D6
+
+    MOV AL, 11111000B   ; 7
+    OUT PA, AL
+    MOV CX, 5000H
+    D7: LOOP D7
+
+    MOV AL, 10000000B   ; 8
+    OUT PA, AL
+    MOV CX, 5000H
+    D8: LOOP D8
+
+    MOV AL, 10010000B   ; 9
+    OUT PA, AL
+    MOV CX, 5000H
+    D9: LOOP D9
+
+    JMP START
+
+Code Ends
+End`],
+
+["7. Dot matrix: three-colour rows",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 11111111B   ; all rows off
+    OUT PA, AL
+    OUT PB, AL
+
+    MOV AL, 11111111B   ; all columns on
+    OUT PC, AL
+
+ABAR:
+    MOV AL, 11111110B   ; bit0 = bottom row
+    OUT PA, AL          ; green
+
+    MOV AL, 01111111B   ; bit7 = top row
+    OUT PB, AL          ; red
+
+    MOV AL, 11100011B   ; bits 4,3,2 = three middle rows
+    OUT PA, AL          ; green and
+    OUT PB, AL          ; red together = orange
+
+    JMP ABAR
+
+Code Ends
+End`],
+
+["8. Dot matrix: shape by scanning",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 11111111B
+    OUT PA, AL
+    OUT PB, AL
+
+DRAW:
+    MOV AL, 01111111B   ; top row
+    OUT PA, AL
+    MOV AL, 00100000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R7: LOOP R7
+
+    MOV AL, 10111111B
+    OUT PA, AL
+    MOV AL, 00010000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R6: LOOP R6
+
+    MOV AL, 11011111B
+    OUT PA, AL
+    MOV AL, 00001000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R5: LOOP R5
+
+    MOV AL, 11101111B
+    OUT PA, AL
+    MOV AL, 01111100B
+    OUT PC, AL
+    MOV CX, 0032H
+    R4: LOOP R4
+
+    MOV AL, 11110111B
+    OUT PA, AL
+    MOV AL, 01111100B
+    OUT PC, AL
+    MOV CX, 0032H
+    R3: LOOP R3
+
+    MOV AL, 11111011B
+    OUT PA, AL
+    MOV AL, 00001000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R2: LOOP R2
+
+    MOV AL, 11111101B
+    OUT PA, AL
+    MOV AL, 00010000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R1: LOOP R1
+
+    MOV AL, 11111110B   ; bottom row
+    OUT PA, AL
+    MOV AL, 00100000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R0: LOOP R0
+
+    JMP DRAW
+
+Code Ends
+End`],
+
+["9. Dot matrix: two-colour picture",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 11111111B
+    OUT PA, AL
+    OUT PB, AL
+
+; A GREEN horizontal bar (rows 3,4) crosses a RED vertical bar (cols 3,4).
+; Where they overlap, the dots glow ORANGE.
+; Each row is drawn twice: once for its green dots, once for its red dots.
+; Green pattern: 11111111B on the two middle rows, 00000000B elsewhere.
+; Red pattern:   00011000B (cols 3,4) on every row.
+
+DRAW:
+    ; ---- row 7 (top) ----
+    MOV AL, 11111111B   ; red off while green draws
+    OUT PB, AL
+    MOV AL, 01111111B   ; select row 7
+    OUT PA, AL
+    MOV AL, 00000000B   ; no green in this row
+    OUT PC, AL
+    MOV CX, 0032H
+    G7: LOOP G7
+    MOV AL, 11111111B   ; green off while red draws
+    OUT PA, AL
+    MOV AL, 01111111B
+    OUT PB, AL
+    MOV AL, 00011000B   ; red vertical bar
+    OUT PC, AL
+    MOV CX, 0032H
+    R7: LOOP R7
+
+    ; ---- row 6 ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 10111111B
+    OUT PA, AL
+    MOV AL, 00000000B
+    OUT PC, AL
+    MOV CX, 0032H
+    G6: LOOP G6
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 10111111B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R6: LOOP R6
+
+    ; ---- row 5 ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11011111B
+    OUT PA, AL
+    MOV AL, 00000000B
+    OUT PC, AL
+    MOV CX, 0032H
+    G5: LOOP G5
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11011111B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R5: LOOP R5
+
+    ; ---- row 4 (green bar) ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11101111B
+    OUT PA, AL
+    MOV AL, 11111111B   ; full green row
+    OUT PC, AL
+    MOV CX, 0032H
+    G4: LOOP G4
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11101111B
+    OUT PB, AL
+    MOV AL, 00011000B   ; red bar -> centre turns orange
+    OUT PC, AL
+    MOV CX, 0032H
+    R4: LOOP R4
+
+    ; ---- row 3 (green bar) ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11110111B
+    OUT PA, AL
+    MOV AL, 11111111B   ; full green row
+    OUT PC, AL
+    MOV CX, 0032H
+    G3: LOOP G3
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11110111B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R3: LOOP R3
+
+    ; ---- row 2 ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11111011B
+    OUT PA, AL
+    MOV AL, 00000000B
+    OUT PC, AL
+    MOV CX, 0032H
+    G2: LOOP G2
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11111011B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R2: LOOP R2
+
+    ; ---- row 1 ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11111101B
+    OUT PA, AL
+    MOV AL, 00000000B
+    OUT PC, AL
+    MOV CX, 0032H
+    G1: LOOP G1
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11111101B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R1: LOOP R1
+
+    ; ---- row 0 (bottom) ----
+    MOV AL, 11111111B
+    OUT PB, AL
+    MOV AL, 11111110B
+    OUT PA, AL
+    MOV AL, 00000000B
+    OUT PC, AL
+    MOV CX, 0032H
+    G0: LOOP G0
+    MOV AL, 11111111B
+    OUT PA, AL
+    MOV AL, 11111110B
+    OUT PB, AL
+    MOV AL, 00011000B
+    OUT PC, AL
+    MOV CX, 0032H
+    R0: LOOP R0
+
+    JMP DRAW
+
+Code Ends
+End`],
+
+["10. Dot matrix: column slides L to R",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 00000000B   ; every row on
+    OUT PA, AL
+
+START:
+    MOV AL, 10000000B
+    OUT PC, AL
+    MOV CX, 4000H
+    S1: LOOP S1
+
+    MOV AL, 01000000B
+    OUT PC, AL
+    MOV CX, 4000H
+    S2: LOOP S2
+
+    MOV AL, 00100000B
+    OUT PC, AL
+    MOV CX, 4000H
+    S3: LOOP S3
+
+    MOV AL, 00010000B
+    OUT PC, AL
+    MOV CX, 4000H
+    S4: LOOP S4
+
+    MOV AL, 00001000B
+    OUT PC, AL
+    MOV CX, 4000H
+    S5: LOOP S5
+
+    MOV AL, 00000100B
+    OUT PC, AL
+    MOV CX, 4000H
+    S6: LOOP S6
+
+    MOV AL, 00000010B
+    OUT PC, AL
+    MOV CX, 4000H
+    S7: LOOP S7
+
+    MOV AL, 00000001B
+    OUT PC, AL
+    MOV CX, 4000H
+    S8: LOOP S8
+
+    JMP START
+
+Code Ends
+End`],
+
+["11. Dot matrix: bar scrolls up",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV AL, 11111111B   ; every column on
+    OUT PC, AL
+
+START:
+    MOV AL, 11111110B   ; bottom row
+    OUT PA, AL
+    MOV CX, 4000H
+    S1: LOOP S1
+
+    MOV AL, 11111101B
+    OUT PA, AL
+    MOV CX, 4000H
+    S2: LOOP S2
+
+    MOV AL, 11111011B
+    OUT PA, AL
+    MOV CX, 4000H
+    S3: LOOP S3
+
+    MOV AL, 11110111B
+    OUT PA, AL
+    MOV CX, 4000H
+    S4: LOOP S4
+
+    MOV AL, 11101111B
+    OUT PA, AL
+    MOV CX, 4000H
+    S5: LOOP S5
+
+    MOV AL, 11011111B
+    OUT PA, AL
+    MOV CX, 4000H
+    S6: LOOP S6
+
+    MOV AL, 10111111B
+    OUT PA, AL
+    MOV CX, 4000H
+    S7: LOOP S7
+
+    MOV AL, 01111111B   ; top row
+    OUT PA, AL
+    MOV CX, 4000H
+    S8: LOOP S8
+
+    JMP START
+
+Code Ends
+End`],
+
+["12. Dot matrix: shape scrolls sideways",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 18H
+    PB EQU 1AH
+    PC EQU 1CH
+    CR EQU 1EH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+    MOV DL, 0           ; how far the shape has slid
+
+AGAIN:
+    LEA SI, ARROW       ; point at the first row pattern
+    MOV DH, 01111111B   ; row select, starting at the top row
+    MOV DI, 8           ; eight rows to draw
+
+DRAWROW:
+    MOV AL, DH
+    OUT PA, AL          ; enable this row
+
+    MOV AL, [SI]        ; this row's pattern
+    MOV CL, DL
+    ROR AL, CL          ; slide it
+    OUT PC, AL
+
+    MOV CX, 0020H
+    RS: LOOP RS
+
+    INC SI              ; next row's pattern
+    ROR DH, 1           ; next row down
+
+    DEC DI
+    JNZ DRAWROW
+
+    INC DL              ; slide further next frame
+    JMP AGAIN
+
+ARROW DB 00100000B, 00010000B, 00001000B, 01111100B, 01111100B, 00001000B, 00010000B, 00100000B
+
+Code Ends
+End`],
+
+["13. LCD: display text",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    IR EQU 00H
+    DR EQU 04H
+
+    MOV AL, 00111000B   ; 38H - 8-bit, 2 lines, 5x7
+    OUT IR, AL
+    MOV CX, 1000H
+    W1: LOOP W1
+
+    MOV AL, 00001110B   ; 0EH - display on, cursor on
+    OUT IR, AL
+    MOV CX, 1000H
+    W2: LOOP W2
+
+    MOV AL, 00000001B   ; 01H - clear
+    OUT IR, AL
+    MOV CX, 2000H
+    W3: LOOP W3
+
+    MOV AL, 00000110B   ; 06H - cursor moves forward
+    OUT IR, AL
+    MOV CX, 1000H
+    W4: LOOP W4
+
+    MOV AL, 'H'
+    OUT DR, AL
+    MOV CX, 0500H
+    C1: LOOP C1
+
+    MOV AL, 'E'
+    OUT DR, AL
+    MOV CX, 0500H
+    C2: LOOP C2
+
+    MOV AL, 'L'
+    OUT DR, AL
+    MOV CX, 0500H
+    C3: LOOP C3
+
+    MOV AL, 'L'
+    OUT DR, AL
+    MOV CX, 0500H
+    C4: LOOP C4
+
+    MOV AL, 'O'
+    OUT DR, AL
+    MOV CX, 0500H
+    C5: LOOP C5
+
+STOP:
+    JMP STOP
+
+Code Ends
+End`],
+
+["14. LCD: blinking text",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    IR EQU 00H
+    DR EQU 04H
+
+    MOV AL, 00111000B
+    OUT IR, AL
+    MOV CX, 1000H
+    W1: LOOP W1
+
+    MOV AL, 00001110B
+    OUT IR, AL
+    MOV CX, 1000H
+    W2: LOOP W2
+
+    MOV AL, 00000001B
+    OUT IR, AL
+    MOV CX, 2000H
+    W3: LOOP W3
+
+    MOV AL, 00000110B
+    OUT IR, AL
+    MOV CX, 1000H
+    W4: LOOP W4
+
+    MOV AL, 'H'
+    OUT DR, AL
+    MOV CX, 0500H
+    C1: LOOP C1
+
+    MOV AL, 'I'
+    OUT DR, AL
+    MOV CX, 0500H
+    C2: LOOP C2
+
+BLINK:
+    MOV AL, 00001000B   ; 08H - display off, text still stored
+    OUT IR, AL
+    MOV CX, 5000H
+    B1: LOOP B1
+
+    MOV AL, 00001100B   ; 0CH - display on
+    OUT IR, AL
+    MOV CX, 5000H
+    B2: LOOP B2
+
+    JMP BLINK
+
+Code Ends
+End`],
+
+["15. LCD: seamless scrolling text",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    IR EQU 00H
+    DR EQU 04H
+
+    MOV AL, 00111000B
+    OUT IR, AL
+    MOV CX, 1000H
+    W1: LOOP W1
+
+    MOV AL, 00001100B   ; 0CH - cursor off, cleaner for scrolling
+    OUT IR, AL
+    MOV CX, 1000H
+    W2: LOOP W2
+
+    MOV AL, 00000001B
+    OUT IR, AL
+    MOV CX, 2000H
+    W3: LOOP W3
+
+    MOV AL, 00000110B
+    OUT IR, AL
+    MOV CX, 1000H
+    W4: LOOP W4
+
+    MOV BX, 2           ; two copies fill all 40 positions
+
+FILL:
+    MOV AL, 'M'
+    OUT DR, AL
+    MOV CX, 0300H
+    F1: LOOP F1
+
+    MOV AL, 'I'
+    OUT DR, AL
+    MOV CX, 0300H
+    F2: LOOP F2
+
+    MOV AL, 'S'
+    OUT DR, AL
+    MOV CX, 0300H
+    F3: LOOP F3
+
+    MOV AL, 'T'
+    OUT DR, AL
+    MOV CX, 0300H
+    F4: LOOP F4
+
+    MOV DI, 16          ; sixteen blanks after the word
+
+SPACES:
+    MOV AL, ' '
+    OUT DR, AL
+    MOV CX, 0300H
+    F5: LOOP F5
+    DEC DI
+    JNZ SPACES
+
+    DEC BX
+    JNZ FILL
+
+SCROLL:
+    MOV AL, 00011000B   ; 18H - shift display left
+    OUT IR, AL
+    MOV CX, 4000H       ; scroll speed
+    S1: LOOP S1
+
+    JMP SCROLL
+
+Code Ends
+End`],
+
+["16. Extra: 7-seg count 0-9 and back",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    PA EQU 19H
+    PB EQU 1BH
+    PC EQU 1DH
+    CR EQU 1FH
+
+    MOV AL, 10000000B
+    OUT CR, AL
+
+START:
+    LEA SI, DIGITS      ; SI -> pattern for 0
+    MOV DI, 10          ; going up: 0,1,2 ... 9
+UP:
+    MOV AL, [SI]
+    OUT PA, AL
+    INC SI
+    MOV CX, 5000H
+    U1: LOOP U1
+    DEC DI
+    JNZ UP
+
+    DEC SI              ; step back off the end...
+    DEC SI              ; ...to the pattern for 8
+    MOV DI, 8           ; going down: 8,7,6 ... 1
+DOWN:
+    MOV AL, [SI]
+    OUT PA, AL
+    DEC SI
+    MOV CX, 5000H
+    U2: LOOP U2
+    DEC DI
+    JNZ DOWN
+
+    JMP START
+
+DIGITS DB 11000000B, 11111001B, 10100100B, 10110000B, 10011001B, 10010010B, 10000010B, 11111000B, 10000000B, 10010000B
+
+Code Ends
+End`],
+
+["17. Extra: LCD text on both lines",
+`Code Segment
+ASSUME CS:CODE, DS:CODE, ES:CODE, SS:CODE
+ORG 1000H
+
+    IR EQU 00H
+    DR EQU 04H
+
+    MOV AL, 00111000B   ; function set
+    OUT IR, AL
+    MOV CX, 1000H
+    W1: LOOP W1
+
+    MOV AL, 00001100B   ; display on, cursor off
+    OUT IR, AL
+    MOV CX, 1000H
+    W2: LOOP W2
+
+    MOV AL, 00000001B   ; clear
+    OUT IR, AL
+    MOV CX, 2000H
+    W3: LOOP W3
+
+    MOV AL, 10000000B   ; 80H - line 1, column 0
+    OUT IR, AL
+    MOV CX, 1000H
+    W4: LOOP W4
+
+    MOV AL, 'M'
+    OUT DR, AL
+    MOV AL, 'I'
+    OUT DR, AL
+    MOV AL, 'S'
+    OUT DR, AL
+    MOV AL, 'T'
+    OUT DR, AL
+
+    MOV AL, 11000000B   ; 0C0H - line 2, column 0
+    OUT IR, AL
+    MOV CX, 1000H
+    W5: LOOP W5
+
+    MOV AL, '8'
+    OUT DR, AL
+    MOV AL, '0'
+    OUT DR, AL
+    MOV AL, '8'
+    OUT DR, AL
+    MOV AL, '6'
+    OUT DR, AL
+
+STOP:
+    JMP STOP
+
+Code Ends
+End`]
+];
+
+const exSel=$('examples');
+EXAMPLES.forEach((e,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=e[0]; exSel.appendChild(o); });
+exSel.onchange=()=>{ const i=exSel.value; if(i==='')return;
+  codeEl.value=EXAMPLES[i][1]; updateGutter(); reset(); assembled=false; };
+
+/* =========================================================================
+   BOOT
+   ========================================================================= */
+codeEl.value=EXAMPLES[0][1];
+updateGutter();
+resetCPU(); resetBoard(); render();
+log('Ready. Pick an example or write your own, then Assemble & Run.','ok');
+requestAnimationFrame(frameStep);
+</script>
+</body>
+</html>
